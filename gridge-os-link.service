@@ -1,0 +1,16 @@
+[Unit]
+Description=Local REST API for managing a link between system components and applications
+After=network.target
+
+[Service]
+User=gridgeoslink
+WorkingDirectory=/opt/gridge-os-link
+ExecStart=/opt/gridge-os-link/venv/bin/uvicorn main:app --host 127.0.0.1 --port 8000
+Restart=always
+RestartSec=5
+Environment="PYTHONPATH=/opt/gridge-os-link"
+Environment="PYTHONUNBUFFERED=1"
+UMask=0027
+
+[Install]
+WantedBy=multi-user.target
