@@ -1,0 +1,85 @@
+# 1. Create groups
+sudo groupadd svcusers
+sudo groupadd pylogs
+
+# 2. Add your user 'john' to those groups for permissions
+sudo usermod -aG svcusers john
+sudo usermod -aG pylogs john
+
+# 3. Create the system user svcapi:
+# - system user (no login, no home)
+# - primary group svcusers
+sudo useradd --system --no-create-home --gid svcusers --shell /usr/sbin/nologin svcapi
+
+# 4. Add svcapi user to pylogs group for log directory access
+sudo usermod -aG pylogs svcapi
+
+# 5. Create project directory and copy files
+sudo mkdir -p /opt/services-py-api
+sudo cp -r your_project/* /opt/services-py-api/
+
+# 6. Set ownership and permissions for project folder
+sudo chown -R svcapi:svcusers /opt/services-py-api
+sudo chmod -R 770 /opt/services-py-api
+
+# 7. Create log directory and set permissions
+sudo mkdir -p /var/log/pylogs
+sudo chown svcapi:pylogs /var/log/pylogs
+sudo chmod 770 /var/log/pylogs
+sudo chmod g+s /var/log/pylogs    # Set group sticky bit so new files inherit group
+
+# 8. Create sudoers file for svcapi to allow systemctl without password:
+sudo visudo -f /etc/sudoers.d/svcapi
+# Inside that file, add the following line:
+# svcapi ALL=(ALL) NOPASSWD: /bin/systemctl status *, /bin/systemctl start *, /bin/systemctl stop *
+
+# 9. Copy your systemd service file
+sudo cp /opt/services-py-api/services-py-api.service /etc/systemd/system/
+
+# 10. Install dependencies on the server:
+sudo apt update
+sudo apt install -y python3 python3-pip
+
+# 11. Install Python requirements (assuming you have requirements.txt in your project)
+# Navigate to your project folder
+cd /opt/services-py-api
+
+# Create a venv folder inside the project directory
+python3 -m venv venv
+
+# Activate the venv
+source venv/bin/activate
+
+# Upgrade pip inside the venv (optional but recommended)
+pip install --upgrade pip
+
+# Install your requirements inside the venv
+pip install -r requirements.txt
+
+# Deactivate the venv
+deactivate
+
+# 12. Reload systemd and enable/start your service
+sudo systemctl daemon-reexec
+sudo systemctl daemon-reload
+sudo systemctl enable --now services-py-api.service
+sudo systemctl start services-py-api.service
+
+--> below not up to date (care and double check)
+Drop a file at /etc/polkit-1/localauthority/50-local.d/10-gridgeoslink-services.pkla
+
+[Allow svcservices to manage units]
+Identity=unix-group:svcservices
+Action=org.freedesktop.systemd1.manage-units
+ResultAny=yes
+ResultInactive=yes
+ResultActive=yes
+
+Drop a file at /etc/polkit-1/localauthority/90-mandatory.d/99-network.pkla
+
+[Allow netdev users to modify all network settings]
+Identity=unix-group:netdev
+Action=org.freedesktop.NetworkManager.settings.modify.system
+ResultAny=yes
+ResultInactive=yes
+ResultActive=yes
